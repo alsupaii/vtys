@@ -1,0 +1,88 @@
+erDiagram
+  buyukluk {
+    int buyukluk_id PK
+    varchar ad
+    varchar birim
+  }
+  cihaz {
+    int cihaz_id PK
+    varchar seri_no
+    varchar model
+    int tip_id FK
+    enum seviye
+    enum durum
+  }
+  cihaz_tipi {
+    int tip_id PK
+    varchar ad
+    int buyukluk_id FK
+    int varsayilan_periyot_gun
+  }
+  iot_okuma {
+    int okuma_id PK
+    int cihaz_id FK
+    datetime zaman
+    decimal sapma_ppm
+  }
+  kalibrasyon {
+    int kal_id PK
+    varchar sertifika_no
+    int cihaz_id FK
+    int teknisyen_id FK
+    date tarih
+    date gecerlilik_bitis
+  }
+  kalibrasyon_referans {
+    int kal_id PK,FK
+    int referans_kal_id PK,FK
+  }
+  musteri {
+    int musteri_id PK
+    varchar ad
+    varchar eposta
+  }
+  olcum_noktasi {
+    int nokta_id PK
+    int kal_id FK
+    decimal nominal
+    decimal okunan
+    decimal belirsizlik
+    decimal tolerans
+  }
+  saha_olcumu {
+    int olcum_id PK
+    int kal_id FK
+    int musteri_id FK
+    datetime zaman
+    decimal deger
+  }
+  teknisyen {
+    int teknisyen_id PK
+    varchar sicil
+    varchar ad_soyad
+  }
+  uygunsuzluk {
+    int uyg_id PK
+    int kaynak_kal_id FK
+    datetime acilis
+    varchar aciklama
+    enum durum
+  }
+  uygunsuzluk_etki {
+    int uyg_id PK,FK
+    int etkilenen_kal_id PK,FK
+    int derinlik
+  }
+  buyukluk ||--o{ cihaz_tipi : "ölçülen büyüklük"
+  cihaz ||--o{ iot_okuma : "okuma gönderir"
+  cihaz ||--o{ kalibrasyon : "sertifika alır"
+  cihaz_tipi ||--o{ cihaz : "sınıflandırır"
+  kalibrasyon ||--o{ kalibrasyon_referans : "referans listeler"
+  kalibrasyon ||--o{ kalibrasyon_referans : "referans olur"
+  kalibrasyon ||--o{ olcum_noktasi : "noktaları içerir"
+  kalibrasyon ||--o{ saha_olcumu : "dayanak olur"
+  kalibrasyon ||--o{ uygunsuzluk : "kaynak olur"
+  kalibrasyon ||--o{ uygunsuzluk_etki : "etkilenir"
+  musteri ||--o{ saha_olcumu : "ölçüm sahibi"
+  teknisyen ||--o{ kalibrasyon : "düzenler"
+  uygunsuzluk ||--o{ uygunsuzluk_etki : "etki kaydeder"
