@@ -104,7 +104,7 @@ erDiagram
 | cihaz_tipi | Cihaz türü, büyüklük ve varsayılan kalibrasyon periyodu |
 | cihaz | Cihaz; zincirdeki seviyesi (ULUSAL en üst) ve durumu (karantina) |
 | teknisyen | Sertifikayı düzenleyen teknisyen |
-| kalibrasyon | Kalibrasyon sertifikası (sonuç sütunu yok, v_kal_sonuc'tan hesaplanır) |
+| kalibrasyon | Kalibrasyon sertifikası (sonuç sütunu yok, sertifika_sonuc görünümünden hesaplanır) |
 | kalibrasyon_referans | Sertifika -> dayandığı üst sertifika kenarı (güven zinciri) |
 | olcum_noktasi | Sertifikanın ölçüm noktaları: nominal, okunan, belirsizlik, tolerans |
 | musteri | Saha ölçümünü yaptıran müşteri |
@@ -114,45 +114,40 @@ erDiagram
 | uygunsuzluk_etki | Hatadan etkilenen sertifikalar ve kaynağa uzaklık (derinlik) |
 
 ## Sayılar (dosyalardan sayıldı)
-12 tablo, 13 yabancı anahtar, 12 trigger, 5 stored procedure, 6 view (v_kal_sonuc + v_r1..v_r5), 3 index (`sql/04-index.sql`).
+12 tablo, 13 yabancı anahtar (ALTER TABLE ile eklenir), 3 indeks, 15 görünüm (2 çekirdek + 13 rapor), 1 tetikleyici, 0 yordam.
+Örnek veri: 12 cihaz, 25 kalibrasyon, 240 IoT okuması (cihaz başına 20).
+
+## Dosyalar (`sql/`)
+| Dosya | İçinde |
+|---|---|
+| `01-tablolar.sql` | 12 tablo, 13 yabancı anahtar (ALTER TABLE), 3 indeks |
+| `02-veriler.sql` | Örnek veri |
+| `03-gorunumler.sql` | `sertifika_degismez` tetikleyicisi, `sertifika_sonuc` ve `guven_zinciri` görünümleri, 13 rapor görünümü |
+| `04-islemler.sql` | 6 adım: zincir, uygunsuzluk kaydı, karantina UPDATE, etkilenen müşteriler, eski IoT DELETE, reddedilen UPDATE |
+| `05-sunum.sql` | Tablo listesi, 13 ilişki, normalleştirme örnekleri |
 
 ## Kurulum
-MySQL 8.0 veya üstü gerekir (CTE, pencere fonksiyonu, EXPLAIN ANALYZE). Betikler veritabanı oluşturmaz; önce `kalibrasyon` adlı veritabanını oluşturun. `02-kurallar.sql` trigger ve procedure için `DELIMITER` kullanır; `mysql` istemcisi bunu doğrudan anlar.
+MySQL 8.0 veya üstü gerekir (WITH RECURSIVE için). Betikler veritabanı oluşturmaz; önce `kalibrasyon` adlı veritabanını oluşturun.
 ```
 mysql -u root -p -e "CREATE DATABASE kalibrasyon CHARACTER SET utf8mb4"
-mysql -u root -p kalibrasyon < sql/01-sema.sql
-mysql -u root -p kalibrasyon < sql/02-kurallar.sql
-mysql -u root -p kalibrasyon < sql/03-rapor.sql
-mysql -u root -p kalibrasyon < sql/04-index.sql
-mysql -u root -p kalibrasyon < sql/05-veri.sql
+mysql -u root -p kalibrasyon < sql/01-tablolar.sql
+mysql -u root -p kalibrasyon < sql/02-veriler.sql
+mysql -u root -p kalibrasyon < sql/03-gorunumler.sql
 ```
-Sıra 01 -> 05'tir. `06-er-mermaid.sql` information_schema'dan yukarıdaki Mermaid ER metnini üretir; `07-explain.sql` indeks ölçümlerini yapar (`mysql -t -u root -p kalibrasyon < sql/07-explain.sql`).
+Sıra 01 -> 03'tür. Sonra `04-islemler.sql` ve `05-sunum.sql` dosyalarını çalıştırın. `04-islemler.sql` veriyi değiştirir (karantina, 12 IoT okuması silinir); son adımı bilerek hata verir (tetikleyici).
 
-## Veritabanında zorlanan iş kuralları (`sql/02-kurallar.sql`)
-- Bir sertifika kendisine referans veremez; kullanımdaki sertifikaya sonradan referans eklenemez.
-- Referans cihazın seviyesi, sertifikalanan cihazdan kesinlikle yüksek olmalıdır.
-- Referans cihaz AKTİF olmalı (karantina veya hurda cihaz referans olamaz).
-- Referans sertifikanın sonucu UYGUN olmalı, açık bir uygunsuzluktan etkilenmemeli ve tarihi geçerlilik aralığına düşmelidir.
-- Saha ölçümü yalnızca UYGUN sonuçlu, geçerli, açık uygunsuzluktan etkilenmeyen sertifikayla ve AKTİF cihazla girilebilir.
-- Saha ölçümü ve sertifika kayıtları değiştirilemez/silinemez; kullanımdaki sertifikanın ölçüm noktaları kilitlidir. Düzeltme için yeni sertifika düzenlenir.
-- ULUSAL olmayan cihaz için en az bir referans sertifika gerekir; sertifikası olan cihazın seviyesi değiştirilemez.
+## Veritabanında zorlanan kural (`sql/03-gorunumler.sql`)
+- İmzalı sertifika sonradan değiştirilemez (`sertifika_degismez`). Düzeltme için yeni sertifika düzenlenir.
 
-## Raporlar ve görünümler (`sql/03-rapor.sql`)
-- `v_kal_sonuc`: sertifika sonucunu ölçüm noktalarından hesaplar (tek doğru kaynak).
-- `v_r1_zincir`: hatalı sertifikaya dayanan tüm zincir; her sertifika için en kısa yol.
-- `v_r2_musteri`: etkilenen müşteriler, ölçüm sayısı, ilk/son tarih.
-- `v_r3_bitecek`: geçerliliği bitecek ve henüz yenilenmemiş sertifikalar.
-- `v_r4_teknisyen`: teknisyenlerin sertifika sayısına göre RANK sıralaması.
-- `v_r5_kayma`: IoT kayması; LAG ve 7 okumalık hareketli ortalama.
+## Görünümler (`sql/03-gorunumler.sql`)
+- `sertifika_sonuc`: sertifika sonucunu ölçüm noktalarından CASE ile hesaplar. Sonuç saklanmaz.
+- `guven_zinciri`: WITH RECURSIVE ile hatalı sertifikaya dayanan zinciri bulur; her sertifika için en kısa yol.
+- 13 rapor görünümü: ders kalıplarının her biri adlı bir raporda yaşar (cihaz listesi, IoT risk, biten sertifikalar, etkilenen müşteriler ve diğerleri). Workbench'te Views altında Select Rows ile açılır.
 
-## İndeks ölçümleri (`sql/07-explain.sql`, EXPLAIN ANALYZE)
-| Sorgu | İndeks kapalı | İndeks açık (incelenen satır) |
-|---|---|---|
-| R1 zincir | 100 | 52 |
-| R3 biten sertifikalar | 25 | 1 |
-| R5 tek cihaz | 10 000 | 833 |
-
-Dürüst not: R5'in tüm cihazları tarayan sorgusunda MySQL indeksi kullanmamayı seçti (tam tarama); indeks bu sorguyu hızlandırmadı, yalnızca tek cihaz sorgusunda işe yaradı.
+## İndeksler (`sql/01-tablolar.sql`)
+- `idx_referans`: zincir taraması referans yönünde arar.
+- `idx_iot_cihaz_zaman`: IoT sorguları cihaza göre gruplar, zamana göre sıralar.
+- `idx_kal_bitis`: biten sertifika sorgusu bitiş tarihiyle arar.
 
 ## Yazar
 Samet Can Oruç — Doğuş Üniversitesi, Veri Tabanı Yönetim Sistemleri dersi projesi (2026 Güz)
